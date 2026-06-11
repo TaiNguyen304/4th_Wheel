@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wheel & Scoreboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: sans-serif;
+            font-weight: bold !important;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background: purple;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            gap: 50px;
+        }
+
+        /* --- PHẦN VÒNG QUAY --- */
+        .wheel-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            width: 600px;
+            height: 600px;
+            /* Đã loại bỏ transition transform và origin để disable tính năng zoom */
+            flex-shrink: 0;
+        }
+
+        /* Đã xóa cấu trúc phóng to .wheel-area.zoomed để cố định kích thước */
+
+        .wheel-container {
+            width: 500px;
+            height: 500px;
+            position: relative;
+        }
+
+        #wheelGraphic {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid white;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            display: block;
+            background-image: url('./Nón.png');
+            position: relative;
+        }
+
+        #specialValuePopup {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: purple;
+            color: white;
+            padding: 12px 24px;
+            font-size: 26px;
+            border-radius: 8px;
+            border: 3px solid white;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.7);
+            z-index: 999;
+            display: none;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .items-ring {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .placed-item {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: center center;
+            display: none;
+        }
+
+        .placed-item img {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            object-fit: fill;
+            filter: drop-shadow(0px 2px 4px rgba(0, 0, 0, 0.5));
+        }
+
+        .placed-item.is-card img {
+            top: 15px;
+            width: 10.5%;
+            max-height: 55px;
+            object-fit: contain;
+        }
+
+        .placed-item.is-wedge img {
+            top: 13px;
+            width: 13.5%;
+            height: 28%;
+            clip-path: polygon(0% 0%, 100% 0%, 78.25% 100%, 21.75% 100%);
+        }
+
+        .dots-ring {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .dot-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: center center;
+        }
+
+        .dot {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            top: 3.5px;
+            left: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+        }
+
+        .pointer-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: center center;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .wrapper-red { transform: rotate(-30deg); }
+        .wrapper-yellow { transform: rotate(0deg); }
+        .wrapper-blue { transform: rotate(30deg); }
+
+        .pointer-body {
+            position: absolute;
+            top: -57.5px;
+            left: 50%;
+            transform: translateX(-50%);
+            filter: drop-shadow(0px 3px 5px rgba(0, 0, 0, 0.4));
+        }
+
+        .pointer-body svg path {
+            transition: fill 0.2s;
+        }
+
+        #pointer-red { --p-color: #FFFFFF; }
+        #pointer-yellow { --p-color: #FFFFFF; }
+        #pointer-blue { --p-color: #FFFFFF; }
+
+        /* --- PHẦN BẢNG ĐIỂM & ĐẠO CỤ --- */
+        .players-scoreboard {
+            flex-grow: 1;
+            max-width: 550px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .player-row {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 15px;
+            border-radius: 12px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .score-boxes {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .score-box {
+            flex: 1;
+            padding: 10px;
+            font-size: 22px;
+            text-align: center;
+            border-radius: 6px;
+            border: 2px solid white;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6);
+        }
+
+        .row-red .score-box { background: #ff0000; color: #ffffff; }
+        .row-yellow .score-box { background: #ffff00; color: #000000; border-color: #000000; }
+        .row-blue .score-box { background: #0000ff; color: #ffffff; }
+
+        .cards-grid {
+            display: flex;
+            gap: 6px;
+        }
+
+        .card-slot {
+            flex: 1;
+            padding: 8px 2px;
+            font-size: 11px;
+            text-align: center;
+            border-radius: 4px;
+            background: #000000;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: all 0.3s ease;
+        }
+
+        .card-slot.active {
+            background: #008000 !important;
+            color: white !important;
+            border-color: #ffffff;
+            box-shadow: 0 0 8px #00ff00;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="wheel-area" id="wheelArea">
+        <div class="wheel-container" id="wheelContainer">
+            <div id="wheelGraphic">
+                <div class="items-ring" id="itemsRing"></div>
+                <div class="dots-ring" id="dotsRing"></div>
+            </div>
+            <div id="specialValuePopup">0 điểm</div>
+            
+            <div class="pointer-wrapper wrapper-red">
+                <div class="pointer-body" id="pointer-red">
+                    <svg width="46" height="60" viewBox="0 0 46 60">
+                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    </svg>
+                </div>
+            </div>
+            <div class="pointer-wrapper wrapper-yellow">
+                <div class="pointer-body" id="pointer-yellow">
+                    <svg width="46" height="60" viewBox="0 0 46 60">
+                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    </svg>
+                </div>
+            </div>
+            <div class="pointer-wrapper wrapper-blue">
+                <div class="pointer-body" id="pointer-blue">
+                    <svg width="46" height="60" viewBox="0 0 46 60">
+                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="players-scoreboard">
+        <div class="player-row row-red" id="row-red">
+            <div class="score-boxes">
+                <div class="score-box" id="display-red-round">Vòng: 0</div>
+                <div class="score-box" id="display-red-total">Tổng: 0</div>
+            </div>
+            <div class="cards-grid">
+                <div class="card-slot">Thẻ Thêm Lượt</div>
+                <div class="card-slot">Thẻ Cơ Hội</div>
+                <div class="card-slot">Thẻ Kháng Mất Điểm</div>
+                <div class="card-slot">Ô Bí Mật</div>
+                <div class="card-slot">Ô 5.000</div>
+            </div>
+        </div>
+
+        <div class="player-row row-yellow" id="row-yellow">
+            <div class="score-boxes">
+                <div class="score-box" id="display-yellow-round">Vòng: 0</div>
+                <div class="score-box" id="display-yellow-total">Tổng: 0</div>
+            </div>
+            <div class="cards-grid">
+                <div class="card-slot">Thẻ Thêm Lượt</div>
+                <div class="card-slot">Thẻ Cơ Hội</div>
+                <div class="card-slot">Thẻ Kháng Mất Điểm</div>
+                <div class="card-slot">Ô Bí Mật</div>
+                <div class="card-slot">Ô 5.000</div>
+            </div>
+        </div>
+
+        <div class="player-row row-blue" id="row-blue">
+            <div class="score-boxes">
+                <div class="score-box" id="display-blue-round">Vòng: 0</div>
+                <div class="score-box" id="display-blue-total">Tổng: 0</div>
+            </div>
+            <div class="cards-grid">
+                <div class="card-slot">Thẻ Thêm Lượt</div>
+                <div class="card-slot">Thẻ Cơ Hội</div>
+                <div class="card-slot">Thẻ Kháng Mất Điểm</div>
+                <div class="card-slot">Ô Bí Mật</div>
+                <div class="card-slot">Ô 5.000</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var supabaseUrl = 'https://vjwwbzjzcbtkksehwfll.supabase.co';
+        var supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZqd3diemp6Y2J0a2tzZWh3ZmxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5NDIyOTYsImV4cCI6MjA5NTUxODI5Nn0.Zcn4hvlLtRirM-SPGrFvu3ivu8RYF9WngvbxCMCGfh4';
+        var supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+        let currentRotation = 0;
+        let isSpecialMode = false;
+        let specialWedges = [];
+
+        const wheelGraphic = document.getElementById('wheelGraphic');
+        const wheelArea = document.getElementById('wheelArea');
+        const itemsRing = document.getElementById('itemsRing');
+        const specialValuePopup = document.getElementById('specialValuePopup');
+
+        const anglesList = [22.5, 37.5, 82.5, 127.5, 187.5, 217.5, 277.5, 307.5, 337.5];
+        const baseWedgesList = ["Ô 600", "Ô 700", "Ô 800", "Ô 900", "Ô 1.000", "Ô 2.000", "Ô Mất Điểm", "Ô Bí Mật 1", "Ô Bí Mật 2"];
+        const itemsPlacementConfig = {};
+        
+        baseWedgesList.forEach(wedge => {
+            anglesList.forEach(ang => {
+                let key = `${wedge} (${ang}°)`;
+                let imgName = wedge.replace(/\./g, '') + ".png";
+                itemsPlacementConfig[key] = { angle: ang, img: imgName };
+            });
+        });
+        
+        itemsPlacementConfig["Ô 5.000"] = { angle: 172.5, img: "Ô 5000.png" };
+        itemsPlacementConfig["Thẻ Cơ Hội"] = { angle: 52.5, img: "Thẻ Cơ Hội.png" };
+        itemsPlacementConfig["Thẻ Kháng Mất Điểm"] = { angle: 157.5, img: "Thẻ Kháng Mất Điểm.png" };
+        itemsPlacementConfig["Thẻ Thêm Lượt"] = { angle: 262.5, img: "Thẻ Thêm Lượt.png" };
+
+        Object.keys(itemsPlacementConfig).forEach(itemName => {
+            const config = itemsPlacementConfig[itemName];
+            const itemWrapper = document.createElement('div');
+            itemWrapper.className = 'placed-item';
+            itemWrapper.classList.add(itemName.startsWith("Thẻ") ? 'is-card' : 'is-wedge');
+            itemWrapper.id = 'render-item-' + itemName.replace(/[^a-zA-Z0-9]/g, '_');
+            itemWrapper.style.transform = `rotate(${config.angle}deg)`;
+            const imgEl = document.createElement('img');
+            imgEl.src = './' + config.img;
+            itemWrapper.appendChild(imgEl);
+            itemsRing.appendChild(itemWrapper);
+        });
+
+        const dotsRing = document.getElementById('dotsRing');
+        for (let i = 0; i < 72; i++) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'dot-wrapper';
+            wrapper.style.transform = `rotate(${i * 5}deg)`;
+            const dot = document.createElement('div');
+            dot.className = 'dot';
+            wrapper.appendChild(dot);
+            dotsRing.appendChild(wrapper);
+        }
+
+        function saveWheelState() {
+            const state = {
+                currentRotation, isSpecialMode, specialWedges,
+                wheelDisplay: wheelGraphic.style.display,
+                wheelBg: wheelGraphic.style.backgroundImage,
+                zoomed: false, /* Cố định trạng thái zoom bằng false */
+                popupDisplay: specialValuePopup.style.display,
+                popupText: specialValuePopup.innerText,
+                itemsState: {},
+                pointersColor: {
+                    red: document.getElementById('pointer-red') ? document.getElementById('pointer-red').style.getPropertyValue('--p-color') : '#FFFFFF',
+                    yellow: document.getElementById('pointer-yellow') ? document.getElementById('pointer-yellow').style.getPropertyValue('--p-color') : '#FFFFFF',
+                    blue: document.getElementById('pointer-blue') ? document.getElementById('pointer-blue').style.getPropertyValue('--p-color') : '#FFFFFF'
+                }
+            };
+            Object.keys(itemsPlacementConfig).forEach(itemName => {
+                const targetId = 'render-item-' + itemName.replace(/[^a-zA-Z0-9]/g, '_');
+                const el = document.getElementById(targetId);
+                if (el) state.itemsState[itemName] = el.style.display;
+            });
+            localStorage.setItem('wheel_last_state', JSON.stringify(state));
+        }
+
+        function loadWheelState() {
+            const saved = localStorage.getItem('wheel_last_state');
+            if (!saved) return;
+            try {
+                const state = JSON.parse(saved);
+                currentRotation = state.currentRotation || 0;
+                isSpecialMode = state.isSpecialMode || false;
+                specialWedges = state.specialWedges || [];
+                wheelGraphic.style.display = state.wheelDisplay || 'block';
+                wheelGraphic.style.backgroundImage = state.wheelBg || "url('./Nón.png')";
+                
+                /* Luôn xóa class zoomed khi tải lại trạng thái */
+                wheelArea.classList.remove('zoomed');
+                
+                specialValuePopup.style.display = state.popupDisplay || 'none';
+                specialValuePopup.innerText = state.popupText || '0 điểm';
+
+                if (state.itemsState) {
+                    Object.keys(state.itemsState).forEach(itemName => {
+                        const targetId = 'render-item-' + itemName.replace(/[^a-zA-Z0-9]/g, '_');
+                        const el = document.getElementById(targetId);
+                        if (el) el.style.display = state.itemsState[itemName];
+                    });
+                }
+                
+                if (state.pointersColor) {
+                    if (document.getElementById('pointer-red')) document.getElementById('pointer-red').style.setProperty('--p-color', state.pointersColor.red || '#FFFFFF');
+                    if (document.getElementById('pointer-yellow')) document.getElementById('pointer-yellow').style.setProperty('--p-color', state.pointersColor.yellow || '#FFFFFF');
+                    if (document.getElementById('pointer-blue')) document.getElementById('pointer-blue').style.setProperty('--p-color', state.pointersColor.blue || '#FFFFFF');
+                }
+
+                wheelGraphic.style.transform = `rotate(${currentRotation}deg)`;
+            } catch (e) { console.error(e); }
+        }
+
+        let animationFrameId = null;
+        function executeSpin(duration, randomOffset, startTime) {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            const offset = (typeof randomOffset !== 'undefined') ? randomOffset : Math.floor(Math.random() * 360);
+            const extraSpins = duration * 360;
+            const startRot = currentRotation;
+            const targetRot = currentRotation + extraSpins + offset;
+            currentRotation = targetRot;
+            specialValuePopup.style.display = 'none';
+            const startTimestamp = startTime || Date.now();
+            const durationMs = duration * 1000;
+
+            function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
+
+            function updateProgress() {
+                const elapsed = Date.now() - startTimestamp;
+                if (elapsed >= durationMs) {
+                    wheelGraphic.style.transform = `rotate(${targetRot}deg)`;
+                    saveWheelState();
+                    animationFrameId = null;
+                } else {
+                    if (elapsed >= 0) {
+                        const currentPos = startRot + (targetRot - startRot) * easeOutQuint(elapsed / durationMs);
+                        wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
+                    }
+                    animationFrameId = requestAnimationFrame(updateProgress);
+                }
+            }
+            animationFrameId = requestAnimationFrame(updateProgress);
+        }
+
+        function executeResetRotation() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            currentRotation = 262.5;
+            wheelGraphic.style.transition = 'transform 0.5s ease-out';
+            wheelGraphic.style.transform = 'rotate(262.5deg)';
+            specialValuePopup.style.display = 'none';
+            setTimeout(() => { wheelGraphic.style.transition = 'none'; saveWheelState(); }, 600);
+        }
+
+        function executePointerLight(pointerName, state) {
+            const el = document.getElementById(`pointer-${pointerName}`);
+            if (!el) return;
+            if (state === 'on') {
+                if (pointerName === 'red') el.style.setProperty('--p-color', '#ff0000');
+                if (pointerName === 'yellow') el.style.setProperty('--p-color', '#ffff00');
+                if (pointerName === 'blue') el.style.setProperty('--p-color', '#0000ff');
+            } else {
+                el.style.setProperty('--p-color', '#FFFFFF');
+            }
+            saveWheelState();
+        }
+
+        function getWedgeValueAtYellowPointer() {
+            if (!isSpecialMode || specialWedges.length === 0) return "0 điểm";
+            let norm = (currentRotation % 360);
+            if (norm < 0) norm += 360;
+            let pointerAngleOnWheel = (360 - norm) % 360;
+            if (pointerAngleOnWheel < 0) pointerAngleOnWheel += 360;
+            let wedgeIdx = Math.floor(pointerAngleOnWheel / 15);
+            return (typeof specialWedges[wedgeIdx] === 'number') ? specialWedges[wedgeIdx].toLocaleString() + " điểm" : specialWedges[wedgeIdx];
+        }
+
+        function executeFindHighest(startTime, counter) {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (!isSpecialMode || specialWedges.length === 0) return;
+            let numericValues = specialWedges.map(v => typeof v === 'string' ? parseInt(v.replace('x', '')) : v);
+            let maxVal = Math.max(...numericValues);
+            let targetIndices = [];
+            numericValues.forEach((val, index) => { if (val === maxVal) targetIndices.push(index); });
+            if (targetIndices.length === 0) return;
+            
+            let targetIndex = targetIndices[(counter || 0) % targetIndices.length];
+            let targetCenterAngle = (targetIndex * 15) + 7.5;
+            let targetAngleDiff = (360 - targetCenterAngle) - (currentRotation % 360);
+            if (targetAngleDiff <= 0) targetAngleDiff += 360;
+            
+            const startRot = currentRotation;
+            const targetRot = currentRotation + targetAngleDiff + 1080;
+            currentRotation = targetRot;
+            specialValuePopup.style.display = 'none';
+            const startTimestamp = startTime || Date.now();
+
+            function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
+
+            function updateFindHighestProgress() {
+                const elapsed = Date.now() - startTimestamp;
+                if (elapsed >= 4000) {
+                    wheelGraphic.style.transform = `rotate(${targetRot}deg)`;
+                    let realValue = specialWedges[targetIndex];
+                    specialValuePopup.innerText = typeof realValue === 'number' ? realValue.toLocaleString() + " điểm" : realValue;
+                    specialValuePopup.style.display = 'block';
+                    saveWheelState();
+                    animationFrameId = null;
+                } else {
+                    if (elapsed >= 0) {
+                        const currentPos = startRot + (targetRot - startRot) * easeOutQuint(elapsed / 4000);
+                        wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
+                    }
+                    animationFrameId = requestAnimationFrame(updateFindHighestProgress);
+                }
+            }
+            animationFrameId = requestAnimationFrame(updateFindHighestProgress);
+        }
+
+        function executeUpdateScores(data) {
+            document.getElementById('display-red-round').innerText = "Vòng: " + data.redRound.toLocaleString('vi-VN');
+            document.getElementById('display-red-total').innerText = "Tổng: " + data.redTotal.toLocaleString('vi-VN');
+            document.getElementById('display-yellow-round').innerText = "Vòng: " + data.yellowRound.toLocaleString('vi-VN');
+            document.getElementById('display-yellow-total').innerText = "Tổng: " + data.yellowTotal.toLocaleString('vi-VN');
+            document.getElementById('display-blue-round').innerText = "Vòng: " + data.blueRound.toLocaleString('vi-VN');
+            document.getElementById('display-blue-total').innerText = "Tổng: " + data.blueTotal.toLocaleString('vi-VN');
+        }
+
+        function executeUpdatePlayerCard(color, cardIdx, isActive) {
+            const row = document.getElementById(`row-${color}`);
+            if (!row) return;
+            const slots = row.querySelectorAll('.card-slot');
+            if (slots && slots[cardIdx]) {
+                if (isActive) slots[cardIdx].classList.add('active');
+                else slots[cardIdx].classList.remove('active');
+            }
+        }
+
+        const channel = supabase.channel('wheel_room', { config: { broadcast: { ack: false } } });
+        channel.on('broadcast', { event: 'toggle_wheel' }, function (payload) {
+            if (payload.payload.type === 'normal') {
+                wheelGraphic.style.backgroundImage = "url('./Nón.png')";
+                isSpecialMode = false;
+                specialValuePopup.style.display = 'none';
+            } else {
+                wheelGraphic.style.backgroundImage = "url('./Nón Đặc Biệt.png')";
+                isSpecialMode = true;
+            }
+            saveWheelState();
+        }).on('broadcast', { event: 'spin_wheel' }, function (payload) {
+            executeSpin(payload.payload.duration, payload.payload.randomOffset, payload.payload.startTime);
+        }).on('broadcast', { event: 'pointer_light' }, function (payload) {
+            executePointerLight(payload.payload.pointerName, payload.payload.state);
+        }).on('broadcast', { event: 'zoom_pointer' }, function (payload) {
+            /* Logic Zoom đã được disable: Luôn xóa class zoomed thay vì thêm vào */
+            wheelArea.classList.remove('zoomed');
+            saveWheelState();
+        }).on('broadcast', { event: 'toggle_item' }, function (payload) {
+            const targetId = 'render-item-' + payload.payload.name.replace(/[^a-zA-Z0-9]/g, '_');
+            const el = document.getElementById(targetId);
+            if (el) el.style.display = payload.payload.show ? 'block' : 'none';
+            saveWheelState();
+        }).on('broadcast', { event: 'shuffle_special' }, function (payload) {
+            specialWedges = payload.payload.wedges;
+            specialValuePopup.style.display = 'none';
+            saveWheelState();
+        }).on('broadcast', { event: 'show_value' }, function() {
+            if (!isSpecialMode) return;
+            specialValuePopup.innerText = getWedgeValueAtYellowPointer();
+            specialValuePopup.style.display = 'block';
+            saveWheelState();
+        }).on('broadcast', { event: 'hide_value' }, function() {
+            specialValuePopup.style.display = 'none';
+            saveWheelState();
+        }).on('broadcast', { event: 'find_highest' }, function (payload) {
+            executeFindHighest(payload.payload.startTime, payload.payload.highestSearchCounter);
+        }).on('broadcast', { event: 'sync_scores' }, function (payload) {
+            executeUpdateScores(payload.payload);
+        }).on('broadcast', { event: 'toggle_player_card' }, function (payload) {
+            executeUpdatePlayerCard(payload.payload.color, payload.payload.cardIdx, payload.payload.isActive);
+        }).on('broadcast', { event: 'reset_rotation' }, executeResetRotation)
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+                channel.send({ event: 'request_sync', type: 'broadcast', payload: {} });
+            }
+        });
+
+        channel.on('broadcast', { event: 'request_sync' }, saveWheelState);
+        window.addEventListener('load', loadWheelState);
+
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        document.addEventListener('keydown', e => {
+            if (e.keyCode === 123) e.preventDefault();
+            if ((e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74)) || (e.ctrlKey && e.keyCode === 85)) {
+                e.preventDefault();
+            }
+        });
+    </script>
+</body>
+
+</html>
