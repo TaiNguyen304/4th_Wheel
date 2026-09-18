@@ -58,6 +58,10 @@
             display: block;
             background-image: url('./Nón.png');
             position: relative;
+            will-change: transform;
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
         }
 
         #specialValuePopup {
@@ -168,10 +172,10 @@
 
         .pointer-body {
             position: absolute;
-            top: -57.5px;
+            top: -15px;
             left: 50%;
             transform: translateX(-50%);
-            filter: drop-shadow(0px 3px 5px rgba(0, 0, 0, 0.4));
+            filter: drop-shadow(0px 2px 4px rgba(0, 0, 0, 0.4));
         }
 
         .pointer-body svg path {
@@ -260,22 +264,22 @@
             
             <div class="pointer-wrapper wrapper-red">
                 <div class="pointer-body" id="pointer-red">
-                    <svg width="46" height="60" viewBox="0 0 46 60">
-                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    <svg width="18" height="28" viewBox="0 0 18 28">
+                        <path d="M 9 28 C 2.5 17 0 12 0 8 A 9 8 0 0 1 18 8 C 18 12 15.5 17 9 28 Z" fill="var(--p-color)" stroke="white" stroke-width="1.5" stroke-linejoin="round" />
                     </svg>
                 </div>
             </div>
             <div class="pointer-wrapper wrapper-yellow">
                 <div class="pointer-body" id="pointer-yellow">
-                    <svg width="46" height="60" viewBox="0 0 46 60">
-                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    <svg width="18" height="28" viewBox="0 0 18 28">
+                        <path d="M 9 28 C 2.5 17 0 12 0 8 A 9 8 0 0 1 18 8 C 18 12 15.5 17 9 28 Z" fill="var(--p-color)" stroke="white" stroke-width="1.5" stroke-linejoin="round" />
                     </svg>
                 </div>
             </div>
             <div class="pointer-wrapper wrapper-blue">
                 <div class="pointer-body" id="pointer-blue">
-                    <svg width="46" height="60" viewBox="0 0 46 60">
-                        <path d="M23,60 C9,38 0,28 0,18 A23,18 0 0,1 46,18 C46,28 37,38 23,60 Z" fill="var(--p-color)" stroke="white" stroke-width="2" stroke-linejoin="round" />
+                    <svg width="18" height="28" viewBox="0 0 18 28">
+                        <path d="M 9 28 C 2.5 17 0 12 0 8 A 9 8 0 0 1 18 8 C 18 12 15.5 17 9 28 Z" fill="var(--p-color)" stroke="white" stroke-width="1.5" stroke-linejoin="round" />
                     </svg>
                 </div>
             </div>
@@ -386,7 +390,7 @@
                 currentRotation, isSpecialMode, specialWedges,
                 wheelDisplay: wheelGraphic.style.display,
                 wheelBg: wheelGraphic.style.backgroundImage,
-                zoomed: false, /* Cố định trạng thái zoom bằng false */
+                zoomed: false,
                 popupDisplay: specialValuePopup.style.display,
                 popupText: specialValuePopup.innerText,
                 itemsState: {},
@@ -401,69 +405,117 @@
                 const el = document.getElementById(targetId);
                 if (el) state.itemsState[itemName] = el.style.display;
             });
+            if (typeof roomId !== 'undefined' && roomId) {
+                localStorage.setItem(`wheel_last_state_${roomId}`, JSON.stringify(state));
+            }
             localStorage.setItem('wheel_last_state', JSON.stringify(state));
         }
 
+        function applyFullRoomState(data) {
+            if (!data) return;
+
+            if (data.wheelType === 'special' || data.isSpecialMode) {
+                wheelGraphic.style.backgroundImage = "url('./Nón Đặc Biệt.png')";
+                isSpecialMode = true;
+            } else {
+                wheelGraphic.style.backgroundImage = "url('./Nón.png')";
+                isSpecialMode = false;
+            }
+
+            if (typeof data.currentRotation === 'number') {
+                currentRotation = data.currentRotation;
+                wheelGraphic.style.transform = `rotate(${currentRotation}deg)`;
+            }
+
+            if (data.pointersLight) {
+                executePointerLight('red', data.pointersLight.red);
+                executePointerLight('yellow', data.pointersLight.yellow);
+                executePointerLight('blue', data.pointersLight.blue);
+            } else if (data.pointersColor) {
+                if (document.getElementById('pointer-red')) document.getElementById('pointer-red').style.setProperty('--p-color', data.pointersColor.red || '#FFFFFF');
+                if (document.getElementById('pointer-yellow')) document.getElementById('pointer-yellow').style.setProperty('--p-color', data.pointersColor.yellow || '#FFFFFF');
+                if (document.getElementById('pointer-blue')) document.getElementById('pointer-blue').style.setProperty('--p-color', data.pointersColor.blue || '#FFFFFF');
+            }
+
+            if (data.itemsState) {
+                Object.keys(data.itemsState).forEach(itemName => {
+                    const targetId = 'render-item-' + itemName.replace(/[^a-zA-Z0-9]/g, '_');
+                    const el = document.getElementById(targetId);
+                    if (el) el.style.display = (data.itemsState[itemName] === true || data.itemsState[itemName] === 'block') ? 'block' : 'none';
+                });
+            }
+
+            if (data.scores) {
+                executeUpdateScores(data.scores);
+            }
+
+            if (data.playerCardsState) {
+                ['red', 'yellow', 'blue'].forEach(color => {
+                    if (data.playerCardsState[color]) {
+                        data.playerCardsState[color].forEach((isActive, idx) => {
+                            executeUpdatePlayerCard(color, idx, isActive);
+                        });
+                    }
+                });
+            }
+
+            if (data.specialWedges) {
+                specialWedges = data.specialWedges;
+            }
+
+            if (data.showSpecialValue) {
+                specialValuePopup.innerText = data.specialValueText || getWedgeValueAtYellowPointer();
+                specialValuePopup.style.display = 'block';
+            } else {
+                specialValuePopup.style.display = 'none';
+            }
+
+            wheelArea.classList.remove('zoomed');
+        }
+
         function loadWheelState() {
-            const saved = localStorage.getItem('wheel_last_state');
+            let saved = null;
+            if (typeof roomId !== 'undefined' && roomId) {
+                saved = localStorage.getItem(`wheel_full_room_state_${roomId}`) || localStorage.getItem(`wheel_last_state_${roomId}`);
+            }
+            if (!saved) {
+                saved = localStorage.getItem('wheel_full_room_state') || localStorage.getItem('wheel_last_state');
+            }
             if (!saved) return;
             try {
-                const state = JSON.parse(saved);
-                currentRotation = state.currentRotation || 0;
-                isSpecialMode = state.isSpecialMode || false;
-                specialWedges = state.specialWedges || [];
-                wheelGraphic.style.display = state.wheelDisplay || 'block';
-                wheelGraphic.style.backgroundImage = state.wheelBg || "url('./Nón.png')";
-                
-                /* Luôn xóa class zoomed khi tải lại trạng thái */
-                wheelArea.classList.remove('zoomed');
-                
-                specialValuePopup.style.display = state.popupDisplay || 'none';
-                specialValuePopup.innerText = state.popupText || '0 điểm';
-
-                if (state.itemsState) {
-                    Object.keys(state.itemsState).forEach(itemName => {
-                        const targetId = 'render-item-' + itemName.replace(/[^a-zA-Z0-9]/g, '_');
-                        const el = document.getElementById(targetId);
-                        if (el) el.style.display = state.itemsState[itemName];
-                    });
-                }
-                
-                if (state.pointersColor) {
-                    if (document.getElementById('pointer-red')) document.getElementById('pointer-red').style.setProperty('--p-color', state.pointersColor.red || '#FFFFFF');
-                    if (document.getElementById('pointer-yellow')) document.getElementById('pointer-yellow').style.setProperty('--p-color', state.pointersColor.yellow || '#FFFFFF');
-                    if (document.getElementById('pointer-blue')) document.getElementById('pointer-blue').style.setProperty('--p-color', state.pointersColor.blue || '#FFFFFF');
-                }
-
-                wheelGraphic.style.transform = `rotate(${currentRotation}deg)`;
+                applyFullRoomState(JSON.parse(saved));
             } catch (e) { console.error(e); }
         }
 
         let animationFrameId = null;
-        function executeSpin(duration, randomOffset, startTime) {
-            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        function executeSpin(duration, randomOffset) {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            const durationSec = duration || 8;
+            const durationMs = durationSec * 1000;
             const offset = (typeof randomOffset !== 'undefined') ? randomOffset : Math.floor(Math.random() * 360);
-            const extraSpins = duration * 360;
+            const extraSpins = durationSec * 360;
+            
             const startRot = currentRotation;
             const targetRot = currentRotation + extraSpins + offset;
             currentRotation = targetRot;
             specialValuePopup.style.display = 'none';
-            const startTimestamp = startTime || Date.now();
-            const durationMs = duration * 1000;
-
+            
+            const startTimeLocal = performance.now();
             function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
 
-            function updateProgress() {
-                const elapsed = Date.now() - startTimestamp;
+            function updateProgress(now) {
+                const elapsed = now - startTimeLocal;
                 if (elapsed >= durationMs) {
                     wheelGraphic.style.transform = `rotate(${targetRot}deg)`;
                     saveWheelState();
                     animationFrameId = null;
                 } else {
-                    if (elapsed >= 0) {
-                        const currentPos = startRot + (targetRot - startRot) * easeOutQuint(elapsed / durationMs);
-                        wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
-                    }
+                    const progress = Math.min(Math.max(elapsed / durationMs, 0), 1);
+                    const currentPos = startRot + (targetRot - startRot) * easeOutQuint(progress);
+                    wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
                     animationFrameId = requestAnimationFrame(updateProgress);
                 }
             }
@@ -471,7 +523,10 @@
         }
 
         function executeResetRotation() {
-            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
             currentRotation = 262.5;
             wheelGraphic.style.transition = 'transform 0.5s ease-out';
             wheelGraphic.style.transform = 'rotate(262.5deg)';
@@ -502,8 +557,11 @@
             return (typeof specialWedges[wedgeIdx] === 'number') ? specialWedges[wedgeIdx].toLocaleString() + " điểm" : specialWedges[wedgeIdx];
         }
 
-        function executeFindHighest(startTime, counter) {
-            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        function executeFindHighest(counter) {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
             if (!isSpecialMode || specialWedges.length === 0) return;
             let numericValues = specialWedges.map(v => typeof v === 'string' ? parseInt(v.replace('x', '')) : v);
             let maxVal = Math.max(...numericValues);
@@ -520,13 +578,15 @@
             const targetRot = currentRotation + targetAngleDiff + 1080;
             currentRotation = targetRot;
             specialValuePopup.style.display = 'none';
-            const startTimestamp = startTime || Date.now();
+            
+            const startTimeLocal = performance.now();
+            const durationMs = 4000;
 
             function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
 
-            function updateFindHighestProgress() {
-                const elapsed = Date.now() - startTimestamp;
-                if (elapsed >= 4000) {
+            function updateFindHighestProgress(now) {
+                const elapsed = now - startTimeLocal;
+                if (elapsed >= durationMs) {
                     wheelGraphic.style.transform = `rotate(${targetRot}deg)`;
                     let realValue = specialWedges[targetIndex];
                     specialValuePopup.innerText = typeof realValue === 'number' ? realValue.toLocaleString() + " điểm" : realValue;
@@ -534,10 +594,9 @@
                     saveWheelState();
                     animationFrameId = null;
                 } else {
-                    if (elapsed >= 0) {
-                        const currentPos = startRot + (targetRot - startRot) * easeOutQuint(elapsed / 4000);
-                        wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
-                    }
+                    const progress = Math.min(Math.max(elapsed / durationMs, 0), 1);
+                    const currentPos = startRot + (targetRot - startRot) * easeOutQuint(progress);
+                    wheelGraphic.style.transform = `rotate(${currentPos}deg)`;
                     animationFrameId = requestAnimationFrame(updateFindHighestProgress);
                 }
             }
@@ -563,56 +622,98 @@
             }
         }
 
-        const channel = supabase.channel('wheel_room', { config: { broadcast: { ack: false } } });
-        channel.on('broadcast', { event: 'toggle_wheel' }, function (payload) {
-            if (payload.payload.type === 'normal') {
-                wheelGraphic.style.backgroundImage = "url('./Nón.png')";
-                isSpecialMode = false;
-                specialValuePopup.style.display = 'none';
-            } else {
-                wheelGraphic.style.backgroundImage = "url('./Nón Đặc Biệt.png')";
-                isSpecialMode = true;
-            }
-            saveWheelState();
-        }).on('broadcast', { event: 'spin_wheel' }, function (payload) {
-            executeSpin(payload.payload.duration, payload.payload.randomOffset, payload.payload.startTime);
-        }).on('broadcast', { event: 'pointer_light' }, function (payload) {
-            executePointerLight(payload.payload.pointerName, payload.payload.state);
-        }).on('broadcast', { event: 'zoom_pointer' }, function (payload) {
-            /* Logic Zoom đã được disable: Luôn xóa class zoomed thay vì thêm vào */
-            wheelArea.classList.remove('zoomed');
-            saveWheelState();
-        }).on('broadcast', { event: 'toggle_item' }, function (payload) {
-            const targetId = 'render-item-' + payload.payload.name.replace(/[^a-zA-Z0-9]/g, '_');
-            const el = document.getElementById(targetId);
-            if (el) el.style.display = payload.payload.show ? 'block' : 'none';
-            saveWheelState();
-        }).on('broadcast', { event: 'shuffle_special' }, function (payload) {
-            specialWedges = payload.payload.wedges;
-            specialValuePopup.style.display = 'none';
-            saveWheelState();
-        }).on('broadcast', { event: 'show_value' }, function() {
-            if (!isSpecialMode) return;
-            specialValuePopup.innerText = getWedgeValueAtYellowPointer();
-            specialValuePopup.style.display = 'block';
-            saveWheelState();
-        }).on('broadcast', { event: 'hide_value' }, function() {
-            specialValuePopup.style.display = 'none';
-            saveWheelState();
-        }).on('broadcast', { event: 'find_highest' }, function (payload) {
-            executeFindHighest(payload.payload.startTime, payload.payload.highestSearchCounter);
-        }).on('broadcast', { event: 'sync_scores' }, function (payload) {
-            executeUpdateScores(payload.payload);
-        }).on('broadcast', { event: 'toggle_player_card' }, function (payload) {
-            executeUpdatePlayerCard(payload.payload.color, payload.payload.cardIdx, payload.payload.isActive);
-        }).on('broadcast', { event: 'reset_rotation' }, executeResetRotation)
-          .subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-                channel.send({ event: 'request_sync', type: 'broadcast', payload: {} });
-            }
-        });
+        const urlParams = new URLSearchParams(window.location.search);
+        let roomId = urlParams.get('roomid') || urlParams.get('roomId') || urlParams.get('room');
 
-        channel.on('broadcast', { event: 'request_sync' }, saveWheelState);
+        if (!roomId || !/^\d{6}$/.test(roomId)) {
+            document.write(`
+                <div id="room-modal-overlay" style="position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:999999; display:flex; align-items:center; justify-content:center; font-family:sans-serif;">
+                    <div style="background:#222; border:2px solid #ffcc00; border-radius:12px; padding:30px; text-align:center; max-width:450px; color:white; box-shadow: 0 0 20px rgba(255,204,0,0.4);">
+                        <h2 style="color:#ffcc00; margin-top:0;">CHƯA CÓ MÃ PHÒNG</h2>
+                        <p style="font-size:15px; color:#ccc; line-height:1.5;">Trang này yêu cầu tham số <strong>?roomid=XXXXXX</strong> trên URL.<br>Vui lòng mở từ <strong>Controller</strong> hoặc nhập mã phòng 6 chữ số:</p>
+                        <div style="margin:20px 0; display:flex; justify-content:center; gap:10px;">
+                            <input type="text" id="input-modal-roomid" maxlength="6" placeholder="Ví dụ: 123456" style="padding:12px; font-size:20px; text-align:center; width:180px; border-radius:6px; border:1px solid #ffcc00; font-weight:bold; color:black;">
+                            <button onclick="submitRoomModal()" style="padding:12px 20px; font-size:16px; font-weight:bold; background:#ffff00; color:black; border:none; border-radius:6px; cursor:pointer;">Vào Phòng</button>
+                        </div>
+                    </div>
+                </div>
+            `);
+            window.submitRoomModal = function() {
+                const val = document.getElementById('input-modal-roomid').value.trim();
+                if (/^\d{6}$/.test(val)) {
+                    window.location.href = window.location.pathname + '?roomid=' + val;
+                } else {
+                    alert('Mã phòng phải gồm đúng 6 chữ số!');
+                }
+            };
+        } else {
+            window.addEventListener('DOMContentLoaded', () => {
+                const badge = document.createElement('div');
+                badge.style.cssText = 'position:fixed; bottom:10px; left:10px; background:rgba(0,0,0,0.8); color:#ffcc00; padding:6px 14px; border-radius:6px; border:1px solid #ffcc00; font-size:14px; font-weight:bold; z-index:99999; pointer-events:none;';
+                badge.innerText = `Phòng: ${roomId}`;
+                document.body.appendChild(badge);
+            });
+        }
+
+        const channelName = roomId ? `wheel_room_${roomId}` : 'wheel_room';
+        const channel = supabase.channel(channelName, { config: { broadcast: { ack: false } } });
+        if (channel) {
+            channel.on('broadcast', { event: 'sync_full_room_state' }, function (payload) {
+                applyFullRoomState(payload.payload);
+                if (roomId) {
+                    localStorage.setItem(`wheel_full_room_state_${roomId}`, JSON.stringify(payload.payload));
+                }
+                localStorage.setItem('wheel_full_room_state', JSON.stringify(payload.payload));
+            }).on('broadcast', { event: 'toggle_wheel' }, function (payload) {
+                if (payload.payload.type === 'normal') {
+                    wheelGraphic.style.backgroundImage = "url('./Nón.png')";
+                    isSpecialMode = false;
+                    specialValuePopup.style.display = 'none';
+                } else {
+                    wheelGraphic.style.backgroundImage = "url('./Nón Đặc Biệt.png')";
+                    isSpecialMode = true;
+                }
+                saveWheelState();
+            }).on('broadcast', { event: 'spin_wheel' }, function (payload) {
+                executeSpin(payload.payload.duration, payload.payload.randomOffset);
+            }).on('broadcast', { event: 'pointer_light' }, function (payload) {
+                executePointerLight(payload.payload.pointerName, payload.payload.state);
+            }).on('broadcast', { event: 'zoom_pointer' }, function (payload) {
+                /* Logic Zoom đã được disable: Luôn xóa class zoomed thay vì thêm vào */
+                wheelArea.classList.remove('zoomed');
+                saveWheelState();
+            }).on('broadcast', { event: 'toggle_item' }, function (payload) {
+                const targetId = 'render-item-' + payload.payload.name.replace(/[^a-zA-Z0-9]/g, '_');
+                const el = document.getElementById(targetId);
+                if (el) el.style.display = payload.payload.show ? 'block' : 'none';
+                saveWheelState();
+            }).on('broadcast', { event: 'shuffle_special' }, function (payload) {
+                specialWedges = payload.payload.wedges;
+                specialValuePopup.style.display = 'none';
+                saveWheelState();
+            }).on('broadcast', { event: 'show_value' }, function() {
+                if (!isSpecialMode) return;
+                specialValuePopup.innerText = getWedgeValueAtYellowPointer();
+                specialValuePopup.style.display = 'block';
+                saveWheelState();
+            }).on('broadcast', { event: 'hide_value' }, function() {
+                specialValuePopup.style.display = 'none';
+                saveWheelState();
+            }).on('broadcast', { event: 'find_highest' }, function (payload) {
+                executeFindHighest(payload.payload.highestSearchCounter);
+            }).on('broadcast', { event: 'sync_scores' }, function (payload) {
+                executeUpdateScores(payload.payload);
+            }).on('broadcast', { event: 'toggle_player_card' }, function (payload) {
+                executeUpdatePlayerCard(payload.payload.color, payload.payload.cardIdx, payload.payload.isActive);
+            }).on('broadcast', { event: 'reset_rotation' }, executeResetRotation)
+              .subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                    channel.send({ event: 'request_sync', type: 'broadcast', payload: {} });
+                }
+            });
+
+            channel.on('broadcast', { event: 'request_sync' }, saveWheelState);
+        }
         window.addEventListener('load', loadWheelState);
 
         document.addEventListener('contextmenu', e => e.preventDefault());
